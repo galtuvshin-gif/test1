@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="dmpBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0A1633" />
+      <stop offset="55%" stop-color="#0E1F47" />
+      <stop offset="100%" stop-color="#172D63" />
+    </linearGradient>
+    <linearGradient id="dmpCopper" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#EA580C" />
+      <stop offset="100%" stop-color="#F97316" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#dmpBg)" />
+  <rect x="36" y="36" width="440" height="440" rx="84" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="4" />
+  <g transform="translate(256 256)">
+    <!-- Steel Ingot & Ledger Shield Mark (stays strictly within 68% center safe zone) -->
+    <rect x="-120" y="-116" width="240" height="14" rx="7" fill="url(#dmpCopper)" />
+    <path d="M-112 -74 H112 V-44 H44 V66 H-44 V-44 H-112 Z" fill="#FFFFFF" opacity="0.14" />
+    <text
+      x="0"
+      y="22"
+      text-anchor="middle"
+      font-family="Plus Jakarta Sans, Manrope, DejaVu Sans, Arial, sans-serif"
+      font-weight="800"
+      font-size="96"
+      letter-spacing="4"
+      fill="#FFFFFF"
+    >ДТҮ</text>
+    <rect x="-92" y="54" width="184" height="3" rx="1.5" fill="rgba(255,255,255,0.28)" />
+    <text
+      x="0"
+      y="94"
+      text-anchor="middle"
+      font-family="Plus Jakarta Sans, Manrope, DejaVu Sans, Arial, sans-serif"
+      font-weight="700"
+      font-size="30"
+      letter-spacing="5"
+      fill="#FDBA74"
+    >ХӨРӨНГӨ</text>
+  </g>
+</svg>

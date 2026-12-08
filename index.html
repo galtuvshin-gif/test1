@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="mn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B1736" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="ДТҮ Хөрөнгө" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>ДТҮ · Үндсэн хөрөнгийн тооллогын тайлан</title>
+    <meta name="description" content="Дарханы Төмөрлөгийн Үйлдвэр ХХК-ийн үндсэн хөрөнгийн тооллогын тайлан танилцуулах болон PowerPoint (.pptx) загвар бэлтгэх систем." />
+    <meta property="og:title" content="ДТҮ · Үндсэн хөрөнгийн тооллогын тайлан" />
+    <meta property="og:description" content="Дарханы Төмөрлөгийн Үйлдвэр ХХК-ийн үндсэн хөрөнгийн тооллогын тайлангийн танилцуулга ба бэлэн PPTX загвар." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;1,500;1,600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('dmp_theme_mode');
+          if (t === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#070B14');
+          } else {
+            document.documentElement.style.colorScheme = 'light';
+          }
+        } catch (e) {}
+
+        window.__deferredPWAInstallPrompt = null;
+        window.__pwaAppInstalled = false;
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          window.__deferredPWAInstallPrompt = e;
+          window.dispatchEvent(new CustomEvent('dmp:pwa-prompt-ready'));
+        });
+        window.addEventListener('appinstalled', function () {
+          window.__pwaAppInstalled = true;
+          window.__deferredPWAInstallPrompt = null;
+          window.dispatchEvent(new CustomEvent('dmp:pwa-installed'));
+        });
+      })();
+    </script>
+  </head>
+  <body class="v35-ambient-bg text-[#0F172A] dark:text-slate-100 antialiased selection:bg-[#0B1736] selection:text-white dark:selection:bg-orange-500/80 dark:selection:text-white transition-colors duration-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

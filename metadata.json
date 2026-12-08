@@ -1,0 +1,8 @@
+{
+  "name": "ДТҮ · Үндсэн хөрөнгийн тооллогын тайлан",
+  "description": "Дарханы Төмөрлөгийн Үйлдвэр ХХК-ийн үндсэн хөрөнгийн тооллогын тайлан танилцуулах болон PowerPoint (.pptx) загвар татах систем.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

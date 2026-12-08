@@ -1,0 +1,636 @@
+{
+  "entities": {
+    "StaffDirectoryProfile": {
+      "title": "StaffDirectoryProfile",
+      "description": "Registered staff organizational profile and inventory module permissions (non-PII fields).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the staff member.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Full name of the employee.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "unitType": {
+          "type": "string",
+          "description": "Organizational unit classification.",
+          "enum": ["Цех", "Хэлтэс", "Алба", "Удирдлага"],
+          "maxLength": 20
+        },
+        "department": {
+          "type": "string",
+          "description": "Name of the department, workshop, or office.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "position": {
+          "type": "string",
+          "description": "Job title or position.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "employeeCode": {
+          "type": "string",
+          "description": "Optional internal employee identifier.",
+          "maxLength": 32
+        },
+        "role": {
+          "type": "string",
+          "description": "Application access role (accountant/storekeeper/admin have inventory access; staff requires explicit permission).",
+          "enum": ["staff", "accountant", "storekeeper", "admin"],
+          "maxLength": 16
+        },
+        "canViewInventory": {
+          "type": "boolean",
+          "description": "Explicit admin-granted permission allowing access to Тооллогын бүртгэл."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial registration."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "unitType",
+        "department",
+        "position",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffPrivateContact": {
+      "title": "StaffPrivateContact",
+      "description": "Isolated PII contact details for a registered staff member.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent directory profile.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified corporate or Google account email address.",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional phone number for internal contact.",
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of record creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "AccessAcceptanceLog": {
+      "title": "AccessAcceptanceLog",
+      "description": "Immutable audit record captured when a staff member confirms the confidentiality and internal-use notice.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "description": "Unique acceptance log document ID.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the confirming employee.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Snapshot of employee full name at acceptance time.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "unitType": {
+          "type": "string",
+          "description": "Organizational unit group at acceptance time.",
+          "enum": ["Цех", "Хэлтэс", "Алба", "Удирдлага"],
+          "maxLength": 20
+        },
+        "department": {
+          "type": "string",
+          "description": "Department name at acceptance time.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "position": {
+          "type": "string",
+          "description": "Job title at acceptance time.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "employeeCode": {
+          "type": "string",
+          "description": "Employee code snapshot.",
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Authenticated email snapshot.",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "orderNumber": {
+          "type": "string",
+          "description": "Authorizing executive order number (e.g., А/551).",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "noticeTitle": {
+          "type": "string",
+          "description": "Title/version of the confidentiality warning confirmed.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "agreedTerms": {
+          "type": "boolean",
+          "description": "Must be strictly true to enter the system."
+        },
+        "acceptedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the confidentiality notice was accepted."
+        }
+      },
+      "required": [
+        "logId",
+        "uid",
+        "fullName",
+        "unitType",
+        "department",
+        "position",
+        "email",
+        "orderNumber",
+        "noticeTitle",
+        "agreedTerms",
+        "acceptedAt"
+      ]
+    },
+    "ActivityNotification": {
+      "title": "ActivityNotification",
+      "description": "Immutable real-time notification event recording who performed an action or changed asset data.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "description": "Unique event document ID.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the staff member who made the change.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "description": "Full name of the acting staff member.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "actorDepartment": {
+          "type": "string",
+          "description": "Department or unit of the acting staff member.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "actorPosition": {
+          "type": "string",
+          "description": "Optional job title of the actor.",
+          "maxLength": 80
+        },
+        "module": {
+          "type": "string",
+          "description": "System module where the action occurred.",
+          "enum": ["Тооллого", "Шилжүүлэг", "Актлах санал", "Бүртгэл", "Систем"],
+          "maxLength": 32
+        },
+        "action": {
+          "type": "string",
+          "description": "Type of operation performed.",
+          "enum": ["create", "update", "delete", "accept", "export", "session"],
+          "maxLength": 20
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short Mongolian summary of what was done or changed.",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "details": {
+          "type": "string",
+          "description": "Field-level delta or contextual detail of the modification.",
+          "maxLength": 320
+        },
+        "sessionName": {
+          "type": "string",
+          "description": "Active inventory session label when modified.",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the event."
+        }
+      },
+      "required": [
+        "eventId",
+        "actorUid",
+        "actorName",
+        "actorDepartment",
+        "module",
+        "action",
+        "summary",
+        "createdAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time internal staff chat message categorized by channel (bug report, feedback/complaint, or general chat).",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "description": "Unique chat message document ID.",
+          "minLength": 4,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "channel": {
+          "type": "string",
+          "description": "Chat channel type: bug (Алдаа), feedback (Санал гомдол), or general (Энгийн чат).",
+          "enum": ["bug", "feedback", "general"],
+          "maxLength": 16
+        },
+        "senderUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the message author.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Display full name of the sender.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "senderDepartment": {
+          "type": "string",
+          "description": "Sender department, workshop, or office.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "senderRole": {
+          "type": "string",
+          "description": "Sender organizational role at send time.",
+          "enum": ["staff", "accountant", "storekeeper", "admin"],
+          "maxLength": 16
+        },
+        "text": {
+          "type": "string",
+          "description": "Chat message body text.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "status": {
+          "type": "string",
+          "description": "Resolution status for bug reports and complaints/feedback.",
+          "enum": ["open", "resolved"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of message creation."
+        }
+      },
+      "required": [
+        "messageId",
+        "channel",
+        "senderUid",
+        "senderName",
+        "senderDepartment",
+        "senderRole",
+        "text",
+        "status",
+        "createdAt"
+      ]
+    },
+    "LiveChatMessengerConfig": {
+      "title": "LiveChatMessengerConfig",
+      "description": "Shared Facebook Messenger direct link configuration for Live Chat, editable only by the administrator.",
+      "type": "object",
+      "properties": {
+        "settingId": {
+          "type": "string",
+          "description": "Fixed configuration document ID ('liveChat').",
+          "enum": ["liveChat"],
+          "maxLength": 32
+        },
+        "messengerUrl": {
+          "type": "string",
+          "description": "Normalized HTTPS Facebook or Messenger URL (e.g., https://m.me/username), or empty string when disconnected.",
+          "maxLength": 200,
+          "pattern": "^$|^https://(m\\.me|www\\.facebook\\.com|facebook\\.com|fb\\.com)/[a-zA-Z0-9_.\\-/?=&%]+$"
+        },
+        "messengerLabel": {
+          "type": "string",
+          "description": "Optional short button label displayed in Live Chat.",
+          "maxLength": 60
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator who last updated this configuration.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": [
+        "settingId",
+        "messengerUrl",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceSessionDoc": {
+      "title": "WorkspaceSessionDoc",
+      "description": "Shared inventory session metadata, summary metrics, variances, and default commission template synced across devices.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "periodType": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "year": { "type": "string", "minLength": 4, "maxLength": 12 },
+        "meta": { "type": "object" },
+        "transferMeta": { "type": "object" },
+        "writeOffMeta": { "type": "object" },
+        "defaultReceivingCommission": { "type": "array" },
+        "categories": { "type": "array" },
+        "departments": { "type": "array" },
+        "conditions": { "type": "array" },
+        "compliance": { "type": "array" },
+        "variances": { "type": "array" },
+        "actions": { "type": "array" },
+        "speakerNotes": { "type": "object" },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId",
+        "name",
+        "periodType",
+        "year",
+        "meta",
+        "updatedByUid",
+        "updatedAt"
+      ]
+    },
+    "ReceivingActSyncDoc": {
+      "title": "ReceivingActSyncDoc",
+      "description": "Synchronized receiving acceptance act / BM-1 record or soft-delete tombstone under a workspace session.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isDeleted": { "type": "boolean" },
+        "actNo": { "type": "string", "maxLength": 40 },
+        "actDate": { "type": "string", "maxLength": 80 },
+        "fiscalYear": { "type": "string", "maxLength": 12 },
+        "kind": { "type": "string", "maxLength": 80 },
+        "department": { "type": "string", "maxLength": 140 },
+        "receiveLocation": { "type": "string", "maxLength": 160 },
+        "supplierName": { "type": "string", "maxLength": 200 },
+        "carrierOrg": { "type": "string", "maxLength": 200 },
+        "carrierName": { "type": "string", "maxLength": 120 },
+        "contractNo": { "type": "string", "maxLength": 120 },
+        "contractDate": { "type": "string", "maxLength": 100 },
+        "contractTitle": { "type": "string", "maxLength": 300 },
+        "purposeSummary": { "type": "string", "maxLength": 1200 },
+        "arrivedDate": { "type": "string", "maxLength": 100 },
+        "capitalizeDate": { "type": "string", "maxLength": 100 },
+        "conclusionText": { "type": "string", "maxLength": 1400 },
+        "commissionDecisionBm1": { "type": "string", "maxLength": 600 },
+        "vatNote": { "type": "string", "maxLength": 120 },
+        "declaredTotalMnt": { "type": "number" },
+        "items": { "type": "array" },
+        "reviewedByEngineerTitle": { "type": "string", "maxLength": 140 },
+        "reviewedByEngineerName": { "type": "string", "maxLength": 80 },
+        "approvedByTitle": { "type": "string", "maxLength": 140 },
+        "approvedByName": { "type": "string", "maxLength": 80 },
+        "checkedEngineerName": { "type": "string", "maxLength": 80 },
+        "receivedByName": { "type": "string", "maxLength": 80 },
+        "commissionMembers": { "type": "array" },
+        "status": { "type": "string", "maxLength": 60 },
+        "photos": { "type": "array" },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "isDeleted", "updatedByUid", "updatedAt"]
+    },
+    "TransferSyncDoc": {
+      "title": "TransferSyncDoc",
+      "description": "Synchronized asset transfer document (VH-4 / VH-1 / VH-2) or tombstone under a workspace session.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isDeleted": { "type": "boolean" },
+        "transferDocNo": { "type": "string", "maxLength": 60 },
+        "assetName": { "type": "string", "maxLength": 240 },
+        "fromDepartment": { "type": "string", "maxLength": 140 },
+        "toDepartment": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "maxLength": 60 },
+        "photos": { "type": "array" },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "isDeleted", "updatedByUid", "updatedAt"]
+    },
+    "WriteOffSyncDoc": {
+      "title": "WriteOffSyncDoc",
+      "description": "Synchronized write-off proposal document (TO-12 / VH-3) or tombstone under a workspace session.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isDeleted": { "type": "boolean" },
+        "inventoryCode": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 240 },
+        "department": { "type": "string", "maxLength": 140 },
+        "photos": { "type": "array" },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "isDeleted", "updatedByUid", "updatedAt"]
+    },
+    "AssetUpdateSyncDoc": {
+      "title": "AssetUpdateSyncDoc",
+      "description": "Synchronized delta record for added, edited, QR-counted, or deleted master assets under a workspace session.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isDeleted": { "type": "boolean" },
+        "rowNo": { "type": "number" },
+        "category": { "type": "string", "maxLength": 120 },
+        "locationRaw": { "type": "string", "maxLength": 180 },
+        "departmentName": { "type": "string", "maxLength": 140 },
+        "accountCode": { "type": "string", "maxLength": 80 },
+        "assetId": { "type": "string", "maxLength": 80 },
+        "assetCode": { "type": "string", "maxLength": 80 },
+        "stateFinCode": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 260 },
+        "commissionedDate": { "type": "string", "maxLength": 40 },
+        "custodian": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 20 },
+        "bookQty": { "type": "number" },
+        "countedQty": { "type": "number" },
+        "originalCostMnt": { "type": "number" },
+        "accumulatedDepMnt": { "type": "number" },
+        "netBookValueMnt": { "type": "number" },
+        "note": { "type": "string", "maxLength": 500 },
+        "photos": { "type": "array" },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "isDeleted", "updatedByUid", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/staffDirectory/{uid}": {
+      "schema": { "$ref": "#/entities/StaffDirectoryProfile" },
+      "description": "Registered staff organizational profiles and RBAC permissions."
+    },
+    "/staffPrivate/{uid}": {
+      "schema": { "$ref": "#/entities/StaffPrivateContact" },
+      "description": "Isolated PII contact records restricted to profile owner and administrator."
+    },
+    "/accessAcceptances/{logId}": {
+      "schema": { "$ref": "#/entities/AccessAcceptanceLog" },
+      "description": "Immutable confidentiality notice acceptance audit logs."
+    },
+    "/activityNotifications/{eventId}": {
+      "schema": { "$ref": "#/entities/ActivityNotification" },
+      "description": "Immutable real-time activity and change notifications."
+    },
+    "/chatMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time staff live chat messages across general, bug, and feedback channels."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/LiveChatMessengerConfig" },
+      "description": "Administrator-managed shared Live Chat Messenger quick-link configuration."
+    },
+    "/workspaceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WorkspaceSessionDoc" },
+      "description": "Shared multi-device workspace sessions storing session metadata, tables, and default commission template."
+    },
+    "/workspaceSessions/{sessionId}/receivingActs/{actId}": {
+      "schema": { "$ref": "#/entities/ReceivingActSyncDoc" },
+      "description": "Synced receiving acceptance acts and BM-1 forms per workspace session."
+    },
+    "/workspaceSessions/{sessionId}/transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/TransferSyncDoc" },
+      "description": "Synced asset transfer documents per workspace session."
+    },
+    "/workspaceSessions/{sessionId}/writeOffs/{writeOffId}": {
+      "schema": { "$ref": "#/entities/WriteOffSyncDoc" },
+      "description": "Synced write-off proposal documents per workspace session."
+    },
+    "/workspaceSessions/{sessionId}/assetUpdates/{assetId}": {
+      "schema": { "$ref": "#/entities/AssetUpdateSyncDoc" },
+      "description": "Synced master asset additions, edits, QR count updates, photos, and deletion tombstones."
+    }
+  }
+}

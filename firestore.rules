@@ -1,0 +1,935 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Shared Hardened Primitives ─────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Verified Bootstrapped Admin (Zero DB read cost; safe inside list rules)
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'galtuvshin@gmail.com';
+    }
+
+    function isRegisteredStaff() {
+      return isBootstrappedAdmin()
+        || exists(/databases/$(database)/documents/staffDirectory/$(request.auth.uid));
+    }
+
+    function hasApprovedWorkspaceAccess() {
+      return isBootstrappedAdmin()
+        || (
+          exists(/databases/$(database)/documents/staffDirectory/$(request.auth.uid))
+          && (
+            staffDoc(request.auth.uid).role in ['admin', 'accountant', 'storekeeper']
+            || (
+              'canViewInventory' in staffDoc(request.auth.uid)
+              && staffDoc(request.auth.uid).canViewInventory == true
+            )
+          )
+        );
+    }
+
+    function isValidUnitType(val) {
+      return val is string
+        && val.size() >= 2
+        && val.size() <= 20
+        && val in ['Цех', 'Хэлтэс', 'Алба', 'Удирдлага'];
+    }
+
+    function isValidEmail(val) {
+      return val is string
+        && val.size() >= 5
+        && val.size() <= 120
+        && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function staffDoc(uid) {
+      return get(/databases/$(database)/documents/staffDirectory/$(uid)).data;
+    }
+
+    function staffDocAfter(uid) {
+      return getAfter(/databases/$(database)/documents/staffDirectory/$(uid)).data;
+    }
+
+    function canAccessInventory(uid) {
+      return isBootstrappedAdmin()
+        || staffDocAfter(uid).role in ['admin', 'accountant', 'storekeeper']
+        || ('canViewInventory' in staffDocAfter(uid) && staffDocAfter(uid).canViewInventory == true);
+    }
+
+    // ── Entity Validation Blueprints ───────────────────────────────────────
+    function isValidStaffDirectoryProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'fullName',
+          'unitType',
+          'department',
+          'position',
+          'role',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'fullName',
+          'unitType',
+          'department',
+          'position',
+          'employeeCode',
+          'role',
+          'canViewInventory',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && isValidUnitType(data.unitType)
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 100
+        && data.position is string && data.position.size() >= 2 && data.position.size() <= 80
+        && (!('employeeCode' in data) || (data.employeeCode is string && data.employeeCode.size() <= 32))
+        && data.role is string && data.role.size() >= 4 && data.role.size() <= 16
+        && data.role in ['staff', 'accountant', 'storekeeper', 'admin']
+        && (!('canViewInventory' in data) || data.canViewInventory is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffPrivateContact(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isValidEmail(data.email)
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAccessAcceptanceLog(data) {
+      return data.keys().hasAll([
+          'logId',
+          'uid',
+          'fullName',
+          'unitType',
+          'department',
+          'position',
+          'email',
+          'orderNumber',
+          'noticeTitle',
+          'agreedTerms',
+          'acceptedAt'
+        ])
+        && data.keys().hasOnly([
+          'logId',
+          'uid',
+          'fullName',
+          'unitType',
+          'department',
+          'position',
+          'employeeCode',
+          'email',
+          'orderNumber',
+          'noticeTitle',
+          'agreedTerms',
+          'acceptedAt'
+        ])
+        && isValidId(data.logId)
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && isValidUnitType(data.unitType)
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 100
+        && data.position is string && data.position.size() >= 2 && data.position.size() <= 80
+        && (!('employeeCode' in data) || (data.employeeCode is string && data.employeeCode.size() <= 32))
+        && isValidEmail(data.email)
+        && data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 40
+        && data.noticeTitle is string && data.noticeTitle.size() >= 2 && data.noticeTitle.size() <= 120
+        && data.agreedTerms is bool && data.agreedTerms == true
+        && data.acceptedAt is timestamp;
+    }
+
+    function isValidActivityNotification(data) {
+      return data.keys().hasAll([
+          'eventId',
+          'actorUid',
+          'actorName',
+          'actorDepartment',
+          'module',
+          'action',
+          'summary',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId',
+          'actorUid',
+          'actorName',
+          'actorDepartment',
+          'actorPosition',
+          'module',
+          'action',
+          'summary',
+          'details',
+          'sessionName',
+          'createdAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 80
+        && data.actorDepartment is string && data.actorDepartment.size() >= 1 && data.actorDepartment.size() <= 100
+        && (!('actorPosition' in data) || (data.actorPosition is string && data.actorPosition.size() <= 80))
+        && data.module is string && data.module.size() >= 2 && data.module.size() <= 32
+        && data.module in ['Тооллого', 'Шилжүүлэг', 'Актлах санал', 'Бүртгэл', 'Систем']
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 20
+        && data.action in ['create', 'update', 'delete', 'accept', 'export', 'session']
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 160
+        && (!('details' in data) || (data.details is string && data.details.size() <= 320))
+        && (!('sessionName' in data) || (data.sessionName is string && data.sessionName.size() <= 100))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll([
+          'messageId',
+          'channel',
+          'senderUid',
+          'senderName',
+          'senderDepartment',
+          'senderRole',
+          'text',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'messageId',
+          'channel',
+          'senderUid',
+          'senderName',
+          'senderDepartment',
+          'senderRole',
+          'text',
+          'status',
+          'createdAt'
+        ])
+        && isValidId(data.messageId)
+        && data.channel is string && data.channel.size() >= 3 && data.channel.size() <= 16
+        && data.channel in ['bug', 'feedback', 'general']
+        && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 2 && data.senderName.size() <= 80
+        && data.senderDepartment is string && data.senderDepartment.size() >= 1 && data.senderDepartment.size() <= 100
+        && data.senderRole is string && data.senderRole.size() >= 4 && data.senderRole.size() <= 16
+        && data.senderRole in ['staff', 'accountant', 'storekeeper', 'admin']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.status is string && data.status.size() >= 4 && data.status.size() <= 16
+        && data.status in ['open', 'resolved']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLiveChatConfig(data) {
+      return data.keys().hasAll([
+          'settingId',
+          'messengerUrl',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'settingId',
+          'messengerUrl',
+          'messengerLabel',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.settingId == 'liveChat'
+        && data.messengerUrl is string
+        && data.messengerUrl.size() <= 200
+        && (
+          data.messengerUrl == ''
+          || data.messengerUrl.matches('^https://(m\\.me|www\\.facebook\\.com|facebook\\.com|fb\\.com)/[a-zA-Z0-9_.\\-/?=&%]+$')
+        )
+        && (!('messengerLabel' in data) || (data.messengerLabel is string && data.messengerLabel.size() <= 60))
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceSessionDoc(data) {
+      return data.keys().hasAll([
+          'sessionId',
+          'name',
+          'periodType',
+          'year',
+          'meta',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId',
+          'name',
+          'periodType',
+          'year',
+          'meta',
+          'transferMeta',
+          'writeOffMeta',
+          'defaultReceivingCommission',
+          'categories',
+          'departments',
+          'conditions',
+          'compliance',
+          'variances',
+          'actions',
+          'speakerNotes',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && isValidId(data.sessionId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.periodType is string && data.periodType.size() >= 2 && data.periodType.size() <= 80
+        && data.year is string && data.year.size() >= 4 && data.year.size() <= 12
+        && data.meta is map && data.meta.size() <= 30
+        && (!('transferMeta' in data) || (data.transferMeta is map && data.transferMeta.size() <= 10))
+        && (!('writeOffMeta' in data) || (data.writeOffMeta is map && data.writeOffMeta.size() <= 10))
+        && (!('defaultReceivingCommission' in data) || (data.defaultReceivingCommission is list && data.defaultReceivingCommission.size() <= 25))
+        && (!('categories' in data) || (data.categories is list && data.categories.size() <= 40))
+        && (!('departments' in data) || (data.departments is list && data.departments.size() <= 60))
+        && (!('conditions' in data) || (data.conditions is list && data.conditions.size() <= 20))
+        && (!('compliance' in data) || (data.compliance is list && data.compliance.size() <= 25))
+        && (!('variances' in data) || (data.variances is list && data.variances.size() <= 250))
+        && (!('actions' in data) || (data.actions is list && data.actions.size() <= 40))
+        && (!('speakerNotes' in data) || (data.speakerNotes is map && data.speakerNotes.size() <= 30))
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReceivingActSyncDoc(data) {
+      return data.keys().hasAll(['id', 'isDeleted', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id',
+          'isDeleted',
+          'actNo',
+          'actDate',
+          'fiscalYear',
+          'kind',
+          'department',
+          'receiveLocation',
+          'supplierName',
+          'carrierOrg',
+          'carrierName',
+          'contractNo',
+          'contractDate',
+          'contractTitle',
+          'purposeSummary',
+          'arrivedDate',
+          'capitalizeDate',
+          'conclusionText',
+          'commissionDecisionBm1',
+          'vatNote',
+          'declaredTotalMnt',
+          'items',
+          'reviewedByEngineerTitle',
+          'reviewedByEngineerName',
+          'approvedByTitle',
+          'approvedByName',
+          'checkedEngineerName',
+          'receivedByName',
+          'commissionMembers',
+          'status',
+          'photos',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.isDeleted is bool
+        && (!('actNo' in data) || (data.actNo is string && data.actNo.size() <= 40))
+        && (!('actDate' in data) || (data.actDate is string && data.actDate.size() <= 80))
+        && (!('fiscalYear' in data) || (data.fiscalYear is string && data.fiscalYear.size() <= 12))
+        && (!('kind' in data) || (data.kind is string && data.kind.size() <= 80))
+        && (!('department' in data) || (data.department is string && data.department.size() <= 140))
+        && (!('receiveLocation' in data) || (data.receiveLocation is string && data.receiveLocation.size() <= 160))
+        && (!('supplierName' in data) || (data.supplierName is string && data.supplierName.size() <= 200))
+        && (!('carrierOrg' in data) || (data.carrierOrg is string && data.carrierOrg.size() <= 200))
+        && (!('carrierName' in data) || (data.carrierName is string && data.carrierName.size() <= 120))
+        && (!('contractNo' in data) || (data.contractNo is string && data.contractNo.size() <= 120))
+        && (!('contractDate' in data) || (data.contractDate is string && data.contractDate.size() <= 100))
+        && (!('contractTitle' in data) || (data.contractTitle is string && data.contractTitle.size() <= 300))
+        && (!('purposeSummary' in data) || (data.purposeSummary is string && data.purposeSummary.size() <= 1200))
+        && (!('arrivedDate' in data) || (data.arrivedDate is string && data.arrivedDate.size() <= 100))
+        && (!('capitalizeDate' in data) || (data.capitalizeDate is string && data.capitalizeDate.size() <= 100))
+        && (!('conclusionText' in data) || (data.conclusionText is string && data.conclusionText.size() <= 1400))
+        && (!('commissionDecisionBm1' in data) || (data.commissionDecisionBm1 is string && data.commissionDecisionBm1.size() <= 600))
+        && (!('vatNote' in data) || (data.vatNote is string && data.vatNote.size() <= 120))
+        && (!('declaredTotalMnt' in data) || data.declaredTotalMnt is number)
+        && (!('items' in data) || (data.items is list && data.items.size() <= 100))
+        && (!('reviewedByEngineerTitle' in data) || (data.reviewedByEngineerTitle is string && data.reviewedByEngineerTitle.size() <= 140))
+        && (!('reviewedByEngineerName' in data) || (data.reviewedByEngineerName is string && data.reviewedByEngineerName.size() <= 80))
+        && (!('approvedByTitle' in data) || (data.approvedByTitle is string && data.approvedByTitle.size() <= 140))
+        && (!('approvedByName' in data) || (data.approvedByName is string && data.approvedByName.size() <= 80))
+        && (!('checkedEngineerName' in data) || (data.checkedEngineerName is string && data.checkedEngineerName.size() <= 80))
+        && (!('receivedByName' in data) || (data.receivedByName is string && data.receivedByName.size() <= 80))
+        && (!('commissionMembers' in data) || (data.commissionMembers is list && data.commissionMembers.size() <= 25))
+        && (!('status' in data) || (data.status is string && data.status.size() <= 60))
+        && (!('photos' in data) || (data.photos is list && data.photos.size() <= 4))
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransferSyncDoc(data) {
+      return data.keys().hasAll(['id', 'isDeleted', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id',
+          'isDeleted',
+          'formType',
+          'transferDocNo',
+          'transferDate',
+          'assetCode',
+          'registrationNo',
+          'manufacturerCountry',
+          'commissionedDate',
+          'dossierNo',
+          'lastDepDate',
+          'assetName',
+          'fromDepartment',
+          'toDepartment',
+          'fromDeptHead',
+          'toDeptHead',
+          'fromCustodian',
+          'toCustodian',
+          'fromAccountant',
+          'toAccountant',
+          'toStorekeeper',
+          'quantity',
+          'originalCostMnt',
+          'accumulatedDepMnt',
+          'netBookValueMnt',
+          'reason',
+          'conditionNote',
+          'conclusionNote',
+          'attachmentsNote',
+          'repairStartDate',
+          'repairEndDate',
+          'repairDays',
+          'repairType',
+          'trialPeriod',
+          'extendedUsefulLife',
+          'plannedUpgradeCost',
+          'actualUpgradeCost',
+          'plannedImprovementCost',
+          'actualImprovementCost',
+          'plannedOverhaulCost',
+          'actualOverhaulCost',
+          'status',
+          'photos',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.isDeleted is bool
+        && (!('transferDocNo' in data) || (data.transferDocNo is string && data.transferDocNo.size() <= 60))
+        && (!('assetName' in data) || (data.assetName is string && data.assetName.size() <= 260))
+        && (!('fromDepartment' in data) || (data.fromDepartment is string && data.fromDepartment.size() <= 140))
+        && (!('toDepartment' in data) || (data.toDepartment is string && data.toDepartment.size() <= 140))
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 1000))
+        && (!('status' in data) || (data.status is string && data.status.size() <= 60))
+        && (!('photos' in data) || (data.photos is list && data.photos.size() <= 4))
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWriteOffSyncDoc(data) {
+      return data.keys().hasAll(['id', 'isDeleted', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id',
+          'isDeleted',
+          'docNumber',
+          'docDate',
+          'accountName',
+          'inventoryCode',
+          'stateRegCode',
+          'registrationNo',
+          'manufacturerCountry',
+          'commissionedYear',
+          'unit',
+          'name',
+          'department',
+          'quantity',
+          'originalCostMnt',
+          'accumulatedDepMnt',
+          'netBookValueMnt',
+          'reason',
+          'disposalMethod',
+          'technicalStatus',
+          'assetCategoryType',
+          'departmentLeader',
+          'custodianName',
+          'engineerName',
+          'attachmentsNote',
+          'photos',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.isDeleted is bool
+        && (!('inventoryCode' in data) || (data.inventoryCode is string && data.inventoryCode.size() <= 80))
+        && (!('name' in data) || (data.name is string && data.name.size() <= 260))
+        && (!('department' in data) || (data.department is string && data.department.size() <= 140))
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 1000))
+        && (!('photos' in data) || (data.photos is list && data.photos.size() <= 4))
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssetUpdateSyncDoc(data) {
+      return data.keys().hasAll(['id', 'isDeleted', 'updatedByUid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id',
+          'isDeleted',
+          'rowNo',
+          'category',
+          'locationRaw',
+          'departmentName',
+          'accountCode',
+          'assetId',
+          'assetCode',
+          'stateFinCode',
+          'name',
+          'commissionedDate',
+          'custodian',
+          'unit',
+          'bookQty',
+          'countedQty',
+          'originalCostMnt',
+          'accumulatedDepMnt',
+          'netBookValueMnt',
+          'note',
+          'photos',
+          'updatedByUid',
+          'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.isDeleted is bool
+        && (!('rowNo' in data) || data.rowNo is number)
+        && (!('category' in data) || (data.category is string && data.category.size() <= 120))
+        && (!('locationRaw' in data) || (data.locationRaw is string && data.locationRaw.size() <= 180))
+        && (!('departmentName' in data) || (data.departmentName is string && data.departmentName.size() <= 140))
+        && (!('accountCode' in data) || (data.accountCode is string && data.accountCode.size() <= 80))
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 80))
+        && (!('assetCode' in data) || (data.assetCode is string && data.assetCode.size() <= 80))
+        && (!('stateFinCode' in data) || (data.stateFinCode is string && data.stateFinCode.size() <= 80))
+        && (!('name' in data) || (data.name is string && data.name.size() <= 260))
+        && (!('commissionedDate' in data) || (data.commissionedDate is string && data.commissionedDate.size() <= 40))
+        && (!('custodian' in data) || (data.custodian is string && data.custodian.size() <= 120))
+        && (!('unit' in data) || (data.unit is string && data.unit.size() <= 20))
+        && (!('bookQty' in data) || data.bookQty is number)
+        && (!('countedQty' in data) || data.countedQty is number)
+        && (!('originalCostMnt' in data) || data.originalCostMnt is number)
+        && (!('accumulatedDepMnt' in data) || data.accumulatedDepMnt is number)
+        && (!('netBookValueMnt' in data) || data.netBookValueMnt is number)
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && (!('photos' in data) || (data.photos is list && data.photos.size() <= 4))
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    // ── Collection: /staffDirectory/{uid} ──────────────────────────────────
+    match /staffDirectory/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || existing().uid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidStaffDirectoryProfile(incoming())
+        && incoming().uid == uid
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().role == 'staff' && (!('canViewInventory' in incoming()) || incoming().canViewInventory == false))
+          || isBootstrappedAdmin()
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidStaffDirectoryProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'unitType', 'department', 'position', 'employeeCode', 'role', 'canViewInventory', 'updatedAt']))
+          || (isOwner(uid)
+            && incoming().role == existing().role
+            && (!('canViewInventory' in incoming()) || (('canViewInventory' in existing()) && incoming().canViewInventory == existing().canViewInventory))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'unitType', 'department', 'position', 'employeeCode', 'updatedAt']))
+        );
+
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    // ── Collection: /staffPrivate/{uid} (Isolated PII) ─────────────────────
+    match /staffPrivate/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isBootstrappedAdmin());
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || existing().uid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(uid)
+        && isValidStaffPrivateContact(incoming())
+        && incoming().uid == uid
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && isValidStaffPrivateContact(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'updatedAt'])
+        && (
+          isBootstrappedAdmin()
+          || (isOwner(uid) && incoming().email == request.auth.token.email)
+        );
+
+      allow delete: if isBootstrappedAdmin() && isValidId(uid);
+    }
+
+    // ── Collection: /accessAcceptances/{logId} (Immutable Audit Log) ───────
+    match /accessAcceptances/{logId} {
+      allow get: if isSignedIn()
+        && isValidId(logId)
+        && (isBootstrappedAdmin() || existing().uid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (isBootstrappedAdmin() || existing().uid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isValidAccessAcceptanceLog(incoming())
+        && incoming().logId == logId
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().acceptedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/staffDirectory/$(request.auth.uid))
+          || existsAfter(/databases/$(database)/documents/staffDirectory/$(request.auth.uid))
+        )
+        && incoming().fullName == staffDocAfter(request.auth.uid).fullName
+        && incoming().department == staffDocAfter(request.auth.uid).department
+        && incoming().unitType == staffDocAfter(request.auth.uid).unitType
+        && incoming().position == staffDocAfter(request.auth.uid).position;
+
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(logId);
+    }
+
+    // ── Collection: /activityNotifications/{eventId} (Immutable Audit Feed) ─
+    match /activityNotifications/{eventId} {
+      allow get: if isSignedIn()
+        && isValidId(eventId)
+        && (isBootstrappedAdmin() || existing().actorUid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (isBootstrappedAdmin() || existing().actorUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && isValidId(eventId)
+        && isValidActivityNotification(incoming())
+        && incoming().eventId == eventId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          exists(/databases/$(database)/documents/staffDirectory/$(request.auth.uid))
+          || existsAfter(/databases/$(database)/documents/staffDirectory/$(request.auth.uid))
+        )
+        && (isBootstrappedAdmin() || incoming().actorName == staffDocAfter(request.auth.uid).fullName)
+        && (incoming().module != 'Тооллого' || canAccessInventory(request.auth.uid));
+
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(eventId);
+    }
+
+    // ── Collection: /chatMessages/{messageId} (Live Multi-User Chat) ────────
+    match /chatMessages/{messageId} {
+      allow get: if isSignedIn()
+        && isValidId(messageId)
+        && (isBootstrappedAdmin() || exists(/databases/$(database)/documents/staffDirectory/$(request.auth.uid)));
+
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && isValidId(messageId)
+        && isValidChatMessage(incoming())
+        && incoming().messageId == messageId
+        && incoming().senderUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && (
+          isBootstrappedAdmin()
+          || (
+            exists(/databases/$(database)/documents/staffDirectory/$(request.auth.uid))
+            && incoming().senderRole == staffDoc(request.auth.uid).role
+            && incoming().senderName == staffDoc(request.auth.uid).fullName
+            && incoming().senderDepartment == staffDoc(request.auth.uid).department
+          )
+        );
+
+      allow update: if isBootstrappedAdmin()
+        && isValidId(messageId)
+        && isValidChatMessage(incoming())
+        && incoming().messageId == existing().messageId
+        && incoming().channel == existing().channel
+        && incoming().senderUid == existing().senderUid
+        && incoming().senderName == existing().senderName
+        && incoming().senderDepartment == existing().senderDepartment
+        && incoming().senderRole == existing().senderRole
+        && incoming().text == existing().text
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
+      allow delete: if isValidId(messageId)
+        && (
+          isBootstrappedAdmin()
+          || (isSignedIn() && existing().senderUid == request.auth.uid)
+        );
+    }
+
+    // ── Collection: /appSettings/{settingId} (Shared Live Chat FB Link) ───
+    match /appSettings/{settingId} {
+      allow get: if isSignedIn()
+        && settingId == 'liveChat'
+        && (
+          isBootstrappedAdmin()
+          || exists(/databases/$(database)/documents/staffDirectory/$(request.auth.uid))
+        );
+
+      allow list: if false;
+
+      allow create: if isBootstrappedAdmin()
+        && settingId == 'liveChat'
+        && isValidLiveChatConfig(incoming())
+        && incoming().settingId == settingId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isBootstrappedAdmin()
+        && settingId == 'liveChat'
+        && isValidLiveChatConfig(incoming())
+        && incoming().settingId == existing().settingId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'messengerUrl',
+          'messengerLabel',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isBootstrappedAdmin() && settingId == 'liveChat';
+    }
+
+    // ── Collection: /workspaceSessions/{sessionId} (Multi-Device Cloud Sync)
+    match /workspaceSessions/{sessionId} {
+      allow get: if isSignedIn() && isValidId(sessionId) && hasApprovedWorkspaceAccess();
+      allow list: if isSignedIn() && hasApprovedWorkspaceAccess();
+
+      allow create: if isSignedIn()
+        && isValidId(sessionId)
+        && hasApprovedWorkspaceAccess()
+        && isValidWorkspaceSessionDoc(incoming())
+        && incoming().sessionId == sessionId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(sessionId)
+        && hasApprovedWorkspaceAccess()
+        && isValidWorkspaceSessionDoc(incoming())
+        && incoming().sessionId == existing().sessionId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'periodType',
+          'year',
+          'meta',
+          'transferMeta',
+          'writeOffMeta',
+          'defaultReceivingCommission',
+          'categories',
+          'departments',
+          'conditions',
+          'compliance',
+          'variances',
+          'actions',
+          'speakerNotes',
+          'updatedByUid',
+          'updatedAt'
+        ]);
+
+      allow delete: if isBootstrappedAdmin() && isValidId(sessionId);
+
+      // Subcollection: receivingActs
+      match /receivingActs/{actId} {
+        allow get: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(actId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId));
+
+        allow list: if isSignedIn()
+          && isValidId(sessionId)
+          && hasApprovedWorkspaceAccess();
+
+        allow create: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(actId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId))
+          && isValidReceivingActSyncDoc(incoming())
+          && incoming().id == actId
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(actId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId))
+          && isValidReceivingActSyncDoc(incoming())
+          && incoming().id == existing().id
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isBootstrappedAdmin() && isValidId(sessionId) && isValidId(actId);
+      }
+
+      // Subcollection: transfers
+      match /transfers/{transferId} {
+        allow get: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(transferId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId));
+
+        allow list: if isSignedIn()
+          && isValidId(sessionId)
+          && hasApprovedWorkspaceAccess();
+
+        allow create: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(transferId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId))
+          && isValidTransferSyncDoc(incoming())
+          && incoming().id == transferId
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(transferId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId))
+          && isValidTransferSyncDoc(incoming())
+          && incoming().id == existing().id
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isBootstrappedAdmin() && isValidId(sessionId) && isValidId(transferId);
+      }
+
+      // Subcollection: writeOffs
+      match /writeOffs/{writeOffId} {
+        allow get: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(writeOffId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId));
+
+        allow list: if isSignedIn()
+          && isValidId(sessionId)
+          && hasApprovedWorkspaceAccess();
+
+        allow create: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(writeOffId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId))
+          && isValidWriteOffSyncDoc(incoming())
+          && incoming().id == writeOffId
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(writeOffId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId))
+          && isValidWriteOffSyncDoc(incoming())
+          && incoming().id == existing().id
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isBootstrappedAdmin() && isValidId(sessionId) && isValidId(writeOffId);
+      }
+
+      // Subcollection: assetUpdates
+      match /assetUpdates/{assetId} {
+        allow get: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(assetId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId));
+
+        allow list: if isSignedIn()
+          && isValidId(sessionId)
+          && hasApprovedWorkspaceAccess();
+
+        allow create: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(assetId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId))
+          && isValidAssetUpdateSyncDoc(incoming())
+          && incoming().id == assetId
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn()
+          && isValidId(sessionId)
+          && isValidId(assetId)
+          && hasApprovedWorkspaceAccess()
+          && exists(/databases/$(database)/documents/workspaceSessions/$(sessionId))
+          && isValidAssetUpdateSyncDoc(incoming())
+          && incoming().id == existing().id
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow delete: if isBootstrappedAdmin() && isValidId(sessionId) && isValidId(assetId);
+      }
+    }
+  }
+}
